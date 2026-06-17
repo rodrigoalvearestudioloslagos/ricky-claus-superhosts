@@ -1,0 +1,658 @@
+import type { Department, Review } from "@/types/department";
+
+export type { Department, Review } from "@/types/department";
+
+/* -------------------------------------------------------------------------- */
+/*  Helpers de datos (mantienen el archivo limpio y las URLs válidas)         */
+/* -------------------------------------------------------------------------- */
+
+// Pool de fotos de interiores de Unsplash (hostname permitido en next.config.mjs)
+const PHOTOS = [
+  "photo-1502672260266-1c1ef2d93688",
+  "photo-1493809842364-78817add7ffb",
+  "photo-1505691938895-1758d7feb511",
+  "photo-1560448204-e02f11c3d0e2",
+  "photo-1522708323590-d24dbb6b0267",
+  "photo-1545324418-cc1a3fa10c00",
+  "photo-1567767292278-a4f21aa2d36e",
+  "photo-1556912172-45b7abe8b7e1",
+  "photo-1554995207-c18c203602cb",
+  "photo-1502005229762-cf1b2da7c5d6",
+  "photo-1522771739844-6a9f6d5f14af",
+  "photo-1540518614846-7eded433c457",
+  "photo-1484154218962-a197022b5858",
+  "photo-1556020685-ae41abfc9365",
+  "photo-1502672023488-70e25813eb80",
+];
+
+// Devuelve 5 imágenes (rotando el pool) para la galería de un departamento
+function gallery(start: number): string[] {
+  return Array.from(
+    { length: 5 },
+    (_, i) =>
+      `https://images.unsplash.com/${PHOTOS[(start + i) % PHOTOS.length]}?auto=format&fit=crop&w=1600&q=80`,
+  );
+}
+
+// Catálogo de servicios reutilizable (evita typos y mantiene consistencia)
+const A = {
+  wifi: "Wi-Fi de alta velocidad",
+  cocina: "Cocina equipada",
+  cocinaFull: "Cocina full equipada",
+  tv: "Smart TV",
+  aire: "Aire acondicionado",
+  calef: "Calefacción",
+  lav: "Lavadora",
+  lavSec: "Lavadora y secadora",
+  est: "Estacionamiento",
+  piscina: "Piscina",
+  gym: "Gimnasio",
+  conserje: "Conserjería 24/7",
+  caja: "Caja fuerte",
+  secador: "Secador de pelo",
+  ropa: "Ropa de cama y toallas",
+  cafetera: "Cafetera",
+  balcon: "Balcón",
+  aseo: "Productos de aseo",
+};
+
+// Reglas comunes a todos los alojamientos
+const COMMON_RULES = [
+  "Check-in desde las 15:00",
+  "Check-out hasta las 12:00",
+  "No se permiten fiestas ni eventos",
+  "No fumar dentro del departamento",
+];
+
+// Pools para generar opiniones ficticias variadas y deterministas
+const REVIEW_POOL = [
+  "Excelente ubicación, todo a pasos. El departamento estaba impecable y la comunicación fue perfecta.",
+  "Muy cómodo y limpio. La cama es muy buena y el barrio es seguro y tranquilo.",
+  "Tal cual las fotos. El check-in autónomo fue muy fácil y el anfitrión súper atento.",
+  "Nos encantó la estadía. Espacioso, luminoso y bien equipado. Volveríamos sin dudarlo.",
+  "Ideal para descansar después de recorrer Santiago. Cerca del metro y de muchos restaurantes.",
+  "Departamento precioso y muy bien decorado. Tiene todo lo necesario para una estadía perfecta.",
+  "La vista es espectacular y el edificio muy bueno. Recomendado 100%.",
+  "Perfecto para nuestra familia. Cómodo, limpio y en una zona muy conveniente.",
+  "Gran relación precio-calidad. Todo funcionó perfecto y el anfitrión respondió rápido.",
+  "Un lugar muy acogedor. Nos sentimos como en casa. Lo recomendamos totalmente.",
+  "Súper bien ubicado, caminamos a todos lados. El depto es tal como aparece publicado.",
+  "Estadía impecable. Limpieza de primera y muy buena conexión para teletrabajar.",
+];
+
+const AUTHOR_POOL = [
+  "Camila R.", "Andrés M.", "Sofía L.", "Felipe G.", "Daniela P.", "Martín V.",
+  "Valentina C.", "Tomás H.", "Josefa N.", "Cristóbal A.", "Antonia S.", "Matías F.",
+  "Fernanda O.", "Diego C.", "Paula M.", "Ignacio R.",
+];
+
+const DATE_POOL = [
+  "2026-05-18", "2026-04-27", "2026-04-05", "2026-03-14",
+  "2026-02-22", "2026-01-30", "2026-05-02", "2026-03-29",
+];
+
+// Genera `count` opiniones deterministas para el departamento en posición `i`
+function reviewsFor(i: number, count: number): Review[] {
+  return Array.from({ length: count }, (_, k) => {
+    const idx = i * 3 + k;
+    return {
+      author: AUTHOR_POOL[idx % AUTHOR_POOL.length],
+      date: DATE_POOL[idx % DATE_POOL.length],
+      // Mayoría 5 estrellas, con alguna de 4 para realismo
+      rating: i % 4 === 0 && k === count - 1 ? 4 : 5,
+      comment: REVIEW_POOL[idx % REVIEW_POOL.length],
+    };
+  });
+}
+
+// Rangos de fechas ya reservadas (mock de disponibilidad)
+const BOOKED_POOL = [
+  [{ from: "2026-06-22", to: "2026-06-26" }],
+  [{ from: "2026-07-03", to: "2026-07-09" }, { from: "2026-08-15", to: "2026-08-18" }],
+  [{ from: "2026-06-28", to: "2026-07-02" }],
+  [{ from: "2026-07-14", to: "2026-07-20" }],
+  [{ from: "2026-06-19", to: "2026-06-23" }, { from: "2026-09-05", to: "2026-09-09" }],
+  [{ from: "2026-08-01", to: "2026-08-06" }],
+  [{ from: "2026-07-25", to: "2026-07-30" }],
+  [{ from: "2026-06-30", to: "2026-07-04" }],
+];
+
+function booked(i: number) {
+  return BOOKED_POOL[i % BOOKED_POOL.length];
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Catálogo de departamentos (maqueta · datos ficticios)                     */
+/* -------------------------------------------------------------------------- */
+
+export const departments: Department[] = [
+  /* ----------------------------- PROVIDENCIA ----------------------------- */
+  {
+    slug: "providencia-pedro-de-valdivia-loft",
+    name: "Loft moderno en Pedro de Valdivia",
+    commune: "Providencia",
+    neighborhood: "Pedro de Valdivia",
+    location: "Pedro de Valdivia, Providencia",
+    address: "Av. Pedro de Valdivia 1234, Providencia",
+    pricePerNight: 58000,
+    capacity: 3,
+    bedrooms: 1,
+    beds: 2,
+    bathrooms: 1,
+    rating: 4.91,
+    reviewsCount: 112,
+    shortDescription:
+      "Loft luminoso a pasos del Metro Pedro de Valdivia, rodeado de cafés y áreas verdes.",
+    description:
+      "Un loft contemporáneo y luminoso en pleno corazón de Providencia, a solo minutos del Metro Pedro de Valdivia. Rodeado de cafeterías, restaurantes y parques, es ideal para parejas o viajeros de negocios que buscan comodidad y una ubicación inmejorable.",
+    highlights: ["A 3 min del metro", "Vista despejada", "Check-in autónomo 24/7", "Wi-Fi fibra óptica"],
+    amenities: [A.wifi, A.cocina, A.tv, A.aire, A.lav, A.est, A.caja, A.secador, A.ropa],
+    rules: [...COMMON_RULES, "Mascotas bajo consulta"],
+    images: gallery(0),
+    coordinates: { lat: -33.4265, lng: -70.6105 },
+    reviews: reviewsFor(0, 3),
+    bookedRanges: booked(0),
+  },
+  {
+    slug: "providencia-manuel-montt-acogedor",
+    name: "Departamento acogedor en Manuel Montt",
+    commune: "Providencia",
+    neighborhood: "Manuel Montt",
+    location: "Manuel Montt, Providencia",
+    address: "Av. Manuel Montt 876, Providencia",
+    pricePerNight: 52000,
+    capacity: 4,
+    bedrooms: 2,
+    beds: 3,
+    bathrooms: 1,
+    rating: 4.85,
+    reviewsCount: 98,
+    shortDescription:
+      "Cálido 2 dormitorios junto al Metro Manuel Montt, perfecto para familias pequeñas.",
+    description:
+      "Acogedor departamento de dos dormitorios en una de las zonas mejor conectadas de Providencia. A pasos del Metro Manuel Montt y del comercio del barrio, combina espacios cómodos con una decoración cálida. Ideal para familias o grupos de amigos que visitan Santiago.",
+    highlights: ["Junto al metro", "2 dormitorios", "Barrio con vida", "Ideal familias"],
+    amenities: [A.wifi, A.cocina, A.tv, A.calef, A.lav, A.secador, A.ropa, A.cafetera],
+    rules: [...COMMON_RULES, "Máximo 4 huéspedes"],
+    images: gallery(1),
+    coordinates: { lat: -33.4283, lng: -70.6135 },
+    reviews: reviewsFor(1, 2),
+    bookedRanges: booked(1),
+  },
+  {
+    slug: "providencia-los-leones-suite",
+    name: "Suite ejecutiva en Los Leones",
+    commune: "Providencia",
+    neighborhood: "Los Leones",
+    location: "Los Leones, Providencia",
+    address: "Av. Nueva Providencia 2150, Providencia",
+    pricePerNight: 64000,
+    capacity: 2,
+    bedrooms: 1,
+    beds: 1,
+    bathrooms: 1,
+    rating: 4.94,
+    reviewsCount: 145,
+    shortDescription:
+      "Suite de diseño en el eje Los Leones, pensada para estadías de trabajo con todo a mano.",
+    description:
+      "Una suite ejecutiva elegante y funcional en el dinámico sector de Los Leones. Rodeada de oficinas, bancos, restaurantes y dos líneas de metro, es la opción perfecta para viajes de negocios. Espacio impecable, conexión de alta velocidad y máxima comodidad.",
+    highlights: ["Conexión a 2 líneas de metro", "Escritorio de trabajo", "Conserjería 24/7", "Zona financiera"],
+    amenities: [A.wifi, A.cocina, A.tv, A.aire, A.conserje, A.caja, A.secador, A.ropa],
+    rules: [...COMMON_RULES, "Ideal para 2 huéspedes"],
+    images: gallery(2),
+    coordinates: { lat: -33.4216, lng: -70.608 },
+    reviews: reviewsFor(2, 3),
+    bookedRanges: booked(2),
+  },
+  {
+    slug: "providencia-bustamante-parque",
+    name: "Depto frente al Parque Bustamante",
+    commune: "Providencia",
+    neighborhood: "Parque Bustamante",
+    location: "Parque Bustamante, Providencia",
+    address: "Av. Vicuña Mackenna 45, Providencia",
+    pricePerNight: 47000,
+    capacity: 3,
+    bedrooms: 1,
+    beds: 2,
+    bathrooms: 1,
+    rating: 4.8,
+    reviewsCount: 76,
+    shortDescription:
+      "Departamento tranquilo frente al Parque Bustamante, ideal para amantes de las áreas verdes.",
+    description:
+      "Departamento luminoso con vista directa al Parque Bustamante, en el límite del bohemio Barrio Bellas Artes. Disfruta de paseos al aire libre, ciclovías y una excelente conexión de metro. Un punto de partida perfecto para recorrer Santiago a pie.",
+    highlights: ["Frente al parque", "Ciclovías cercanas", "Barrio bohemio", "Check-in autónomo"],
+    amenities: [A.wifi, A.cocina, A.tv, A.calef, A.balcon, A.secador, A.ropa],
+    rules: [...COMMON_RULES, "Mascotas bajo consulta"],
+    images: gallery(3),
+    coordinates: { lat: -33.438, lng: -70.634 },
+    reviews: reviewsFor(3, 2),
+    bookedRanges: booked(3),
+  },
+  {
+    slug: "providencia-barrio-italia-bohemio",
+    name: "Estudio bohemio en Barrio Italia",
+    commune: "Providencia",
+    neighborhood: "Barrio Italia",
+    location: "Barrio Italia, Providencia",
+    address: "Av. Italia 1023, Providencia",
+    pricePerNight: 49000,
+    capacity: 2,
+    bedrooms: 1,
+    beds: 1,
+    bathrooms: 1,
+    rating: 4.96,
+    reviewsCount: 133,
+    shortDescription:
+      "Estudio con encanto en el corazón del Barrio Italia, entre tiendas de diseño y cafés.",
+    description:
+      "Un estudio lleno de carácter en pleno Barrio Italia, el sector más bohemio y de diseño de Providencia. Rodeado de tiendas de decoración, anticuarios, cafés y restaurantes de moda. Perfecto para parejas que quieren vivir el lado más auténtico y creativo de Santiago.",
+    highlights: ["En pleno Barrio Italia", "Rodeado de cafés", "Diseño y decoración", "Ambiente cultural"],
+    amenities: [A.wifi, A.cocina, A.tv, A.calef, A.cafetera, A.secador, A.aseo],
+    rules: [...COMMON_RULES, "Ideal para 2 huéspedes"],
+    images: gallery(4),
+    coordinates: { lat: -33.4456, lng: -70.626 },
+    reviews: reviewsFor(4, 3),
+    bookedRanges: booked(4),
+  },
+  {
+    slug: "providencia-tobalaba-vista",
+    name: "Departamento con vista en Tobalaba",
+    commune: "Providencia",
+    neighborhood: "Tobalaba",
+    location: "Tobalaba, Providencia",
+    address: "Av. Providencia 2890, Providencia",
+    pricePerNight: 61000,
+    capacity: 4,
+    bedrooms: 2,
+    beds: 3,
+    bathrooms: 2,
+    rating: 4.88,
+    reviewsCount: 101,
+    shortDescription:
+      "Amplio 2D con vista a la ciudad junto al Metro Tobalaba, en el límite con Las Condes.",
+    description:
+      "Espacioso departamento de dos dormitorios con vistas abiertas a la ciudad, ubicado junto al Metro Tobalaba, uno de los nudos de conexión más importantes de Santiago. A pasos del sector financiero y del comercio premium. Ideal para familias o grupos de hasta cuatro personas.",
+    highlights: ["Vista a la ciudad", "Junto a Metro Tobalaba", "2 baños", "Excelente conexión"],
+    amenities: [A.wifi, A.cocinaFull, A.tv, A.aire, A.calef, A.lavSec, A.est, A.conserje],
+    rules: [...COMMON_RULES, "Máximo 4 huéspedes"],
+    images: gallery(5),
+    coordinates: { lat: -33.418, lng: -70.601 },
+    reviews: reviewsFor(5, 2),
+    bookedRanges: booked(5),
+  },
+  {
+    slug: "providencia-salvador-luminoso",
+    name: "Luminoso 2D en Salvador",
+    commune: "Providencia",
+    neighborhood: "Salvador",
+    location: "Salvador, Providencia",
+    address: "Av. Salvador 350, Providencia",
+    pricePerNight: 54000,
+    capacity: 4,
+    bedrooms: 2,
+    beds: 3,
+    bathrooms: 2,
+    rating: 4.83,
+    reviewsCount: 67,
+    shortDescription:
+      "Departamento luminoso de 2 dormitorios junto al Metro Salvador y el centro cívico.",
+    description:
+      "Departamento amplio y luminoso de dos dormitorios, muy bien ubicado junto al Metro Salvador. A corta distancia del centro cívico, hospitales y universidades. Una base cómoda y bien conectada para quienes visitan Santiago por trabajo, estudios o turismo.",
+    highlights: ["Muy luminoso", "Junto al metro", "Cerca de universidades", "2 baños"],
+    amenities: [A.wifi, A.cocina, A.tv, A.calef, A.lav, A.est, A.secador, A.ropa],
+    rules: [...COMMON_RULES, "Mascotas bajo consulta"],
+    images: gallery(6),
+    coordinates: { lat: -33.435, lng: -70.623 },
+    reviews: reviewsFor(6, 3),
+    bookedRanges: booked(6),
+  },
+
+  /* ------------------------------ LAS CONDES ----------------------------- */
+  {
+    slug: "las-condes-el-golf-premium",
+    name: "Departamento premium en El Golf",
+    commune: "Las Condes",
+    neighborhood: "El Golf",
+    location: "El Golf, Las Condes",
+    address: "Av. Apoquindo 3500, Las Condes",
+    pricePerNight: 98000,
+    capacity: 4,
+    bedrooms: 2,
+    beds: 3,
+    bathrooms: 2,
+    rating: 4.93,
+    reviewsCount: 156,
+    shortDescription:
+      "Departamento de lujo en el exclusivo El Golf, con piscina, gimnasio y conserjería 24/7.",
+    description:
+      "Departamento premium en el exclusivo barrio El Golf, el corazón financiero de Santiago. El edificio cuenta con piscina, gimnasio y conserjería las 24 horas. Rodeado de los mejores restaurantes, hoteles y oficinas de la ciudad. La elección ideal para una estadía de alto nivel.",
+    highlights: ["Barrio El Golf", "Piscina y gimnasio", "Conserjería 24/7", "Zona financiera"],
+    amenities: [A.wifi, A.cocinaFull, A.tv, A.aire, A.calef, A.lavSec, A.piscina, A.gym, A.conserje, A.est],
+    rules: [...COMMON_RULES, "Máximo 4 huéspedes"],
+    images: gallery(7),
+    coordinates: { lat: -33.4128, lng: -70.5785 },
+    reviews: reviewsFor(7, 3),
+    bookedRanges: booked(7),
+  },
+  {
+    slug: "las-condes-escuela-militar-moderno",
+    name: "Moderno depto en Escuela Militar",
+    commune: "Las Condes",
+    neighborhood: "Escuela Militar",
+    location: "Escuela Militar, Las Condes",
+    address: "Av. Apoquindo 4200, Las Condes",
+    pricePerNight: 72000,
+    capacity: 3,
+    bedrooms: 1,
+    beds: 2,
+    bathrooms: 1,
+    rating: 4.87,
+    reviewsCount: 89,
+    shortDescription:
+      "Departamento moderno junto al Metro Escuela Militar, a minutos de Apoquindo.",
+    description:
+      "Departamento moderno y funcional ubicado junto al Metro Escuela Militar, punto de conexión clave hacia todo Santiago. A pasos de oficinas, centros comerciales y restaurantes del eje Apoquindo. Perfecto para viajeros de negocios o turistas que valoran la conectividad.",
+    highlights: ["Junto al metro", "Eje Apoquindo", "Decoración moderna", "Check-in autónomo"],
+    amenities: [A.wifi, A.cocina, A.tv, A.aire, A.calef, A.est, A.secador, A.ropa],
+    rules: [...COMMON_RULES, "Mascotas bajo consulta"],
+    images: gallery(8),
+    coordinates: { lat: -33.417, lng: -70.597 },
+    reviews: reviewsFor(8, 2),
+    bookedRanges: booked(8),
+  },
+  {
+    slug: "las-condes-manquehue-familiar",
+    name: "Amplio departamento familiar en Manquehue",
+    commune: "Las Condes",
+    neighborhood: "Manquehue",
+    location: "Manquehue, Las Condes",
+    address: "Av. Manquehue 1450, Las Condes",
+    pricePerNight: 88000,
+    capacity: 6,
+    bedrooms: 3,
+    beds: 4,
+    bathrooms: 2,
+    rating: 4.9,
+    reviewsCount: 74,
+    shortDescription:
+      "Espacioso 3 dormitorios ideal para familias grandes, con estacionamiento y áreas comunes.",
+    description:
+      "Amplio departamento de tres dormitorios pensado para familias o grupos grandes de hasta seis personas. Ubicado en el tranquilo sector de Manquehue, con excelentes colegios, parques y supermercados cercanos. El edificio ofrece estacionamiento, áreas verdes y seguridad.",
+    highlights: ["3 dormitorios", "Hasta 6 huéspedes", "Sector residencial", "Estacionamiento"],
+    amenities: [A.wifi, A.cocinaFull, A.tv, A.aire, A.calef, A.lavSec, A.est, A.conserje, A.balcon],
+    rules: [...COMMON_RULES, "Máximo 6 huéspedes"],
+    images: gallery(9),
+    coordinates: { lat: -33.406, lng: -70.568 },
+    reviews: reviewsFor(9, 3),
+    bookedRanges: booked(9),
+  },
+  {
+    slug: "las-condes-nueva-las-condes-ejecutivo",
+    name: "Suite ejecutiva en Nueva Las Condes",
+    commune: "Las Condes",
+    neighborhood: "Nueva Las Condes",
+    location: "Nueva Las Condes, Las Condes",
+    address: "Cerro El Plomo 5680, Las Condes",
+    pricePerNight: 105000,
+    capacity: 2,
+    bedrooms: 1,
+    beds: 1,
+    bathrooms: 1,
+    rating: 4.95,
+    reviewsCount: 130,
+    shortDescription:
+      "Suite de alto estándar en el polo de oficinas Nueva Las Condes, ideal para ejecutivos.",
+    description:
+      "Suite ejecutiva de alto estándar en el moderno polo corporativo de Nueva Las Condes. Rodeada de las principales empresas del país, hoteles y restaurantes. Acabados de primer nivel, conexión de alta velocidad y todas las comodidades para una estadía de trabajo impecable.",
+    highlights: ["Polo corporativo", "Acabados premium", "Conserjería 24/7", "Escritorio de trabajo"],
+    amenities: [A.wifi, A.cocina, A.tv, A.aire, A.calef, A.gym, A.conserje, A.caja, A.est],
+    rules: [...COMMON_RULES, "Ideal para 2 huéspedes"],
+    images: gallery(10),
+    coordinates: { lat: -33.4015, lng: -70.574 },
+    reviews: reviewsFor(10, 3),
+    bookedRanges: booked(10),
+  },
+  {
+    slug: "las-condes-alcantara-design",
+    name: "Departamento de diseño en Alcántara",
+    commune: "Las Condes",
+    neighborhood: "Alcántara",
+    location: "Alcántara, Las Condes",
+    address: "Av. Alcántara 200, Las Condes",
+    pricePerNight: 79000,
+    capacity: 4,
+    bedrooms: 2,
+    beds: 3,
+    bathrooms: 2,
+    rating: 4.89,
+    reviewsCount: 95,
+    shortDescription:
+      "Departamento de diseño junto al Metro Alcántara, entre El Golf y Apoquindo.",
+    description:
+      "Departamento de dos dormitorios con una cuidada decoración de diseño, ubicado junto al Metro Alcántara. A pasos del barrio El Golf y del eje Apoquindo, combina elegancia, comodidad y una excelente conexión. Ideal para quienes buscan un espacio con estilo en una zona privilegiada.",
+    highlights: ["Decoración de diseño", "Junto al metro", "Entre El Golf y Apoquindo", "2 baños"],
+    amenities: [A.wifi, A.cocinaFull, A.tv, A.aire, A.calef, A.lav, A.est, A.conserje],
+    rules: [...COMMON_RULES, "Mascotas bajo consulta"],
+    images: gallery(11),
+    coordinates: { lat: -33.414, lng: -70.586 },
+    reviews: reviewsFor(11, 2),
+    bookedRanges: booked(11),
+  },
+  {
+    slug: "las-condes-cordillera-panoramica",
+    name: "Vista panorámica a la cordillera",
+    commune: "Las Condes",
+    neighborhood: "Apoquindo",
+    location: "Apoquindo, Las Condes",
+    address: "Av. Apoquindo 6400, Las Condes",
+    pricePerNight: 92000,
+    capacity: 5,
+    bedrooms: 2,
+    beds: 3,
+    bathrooms: 2,
+    rating: 4.92,
+    reviewsCount: 118,
+    shortDescription:
+      "Departamento en altura con espectacular vista a la cordillera de los Andes.",
+    description:
+      "Disfruta de una espectacular vista panorámica a la cordillera de los Andes desde este departamento en altura en el oriente de Las Condes. Amplio, luminoso y con todas las comodidades. El edificio cuenta con piscina y gimnasio. Ideal para familias o grupos que buscan vistas inolvidables.",
+    highlights: ["Vista a la cordillera", "Piscina y gimnasio", "En altura", "Hasta 5 huéspedes"],
+    amenities: [A.wifi, A.cocinaFull, A.tv, A.aire, A.calef, A.lavSec, A.piscina, A.gym, A.est, A.balcon],
+    rules: [...COMMON_RULES, "Máximo 5 huéspedes"],
+    images: gallery(12),
+    coordinates: { lat: -33.409, lng: -70.556 },
+    reviews: reviewsFor(12, 3),
+    bookedRanges: booked(12),
+  },
+  {
+    slug: "las-condes-parque-arauco-confort",
+    name: "Confort cerca de Parque Arauco",
+    commune: "Las Condes",
+    neighborhood: "Parque Arauco",
+    location: "Parque Arauco, Las Condes",
+    address: "Av. Kennedy 5200, Las Condes",
+    pricePerNight: 84000,
+    capacity: 4,
+    bedrooms: 2,
+    beds: 3,
+    bathrooms: 2,
+    rating: 4.86,
+    reviewsCount: 82,
+    shortDescription:
+      "Departamento cómodo a pasos del mall Parque Arauco y los mejores centros comerciales.",
+    description:
+      "Departamento confortable de dos dormitorios a pasos del mall Parque Arauco, uno de los centros comerciales más grandes de Chile. Rodeado de tiendas, cines y restaurantes. Excelente conexión por Av. Kennedy. Perfecto para quienes disfrutan tener todo a mano durante su estadía.",
+    highlights: ["Junto a Parque Arauco", "Centros comerciales", "Av. Kennedy", "Estacionamiento"],
+    amenities: [A.wifi, A.cocina, A.tv, A.aire, A.calef, A.lav, A.est, A.conserje],
+    rules: [...COMMON_RULES, "Máximo 4 huéspedes"],
+    images: gallery(13),
+    coordinates: { lat: -33.403, lng: -70.579 },
+    reviews: reviewsFor(13, 2),
+    bookedRanges: booked(13),
+  },
+
+  /* -------------------------------- ÑUÑOA -------------------------------- */
+  {
+    slug: "nunoa-plaza-nunoa-encanto",
+    name: "Departamento con encanto en Plaza Ñuñoa",
+    commune: "Ñuñoa",
+    neighborhood: "Plaza Ñuñoa",
+    location: "Plaza Ñuñoa, Ñuñoa",
+    address: "Av. Irarrázaval 3450, Ñuñoa",
+    pricePerNight: 46000,
+    capacity: 3,
+    bedrooms: 1,
+    beds: 2,
+    bathrooms: 1,
+    rating: 4.9,
+    reviewsCount: 121,
+    shortDescription:
+      "Acogedor departamento en plena Plaza Ñuñoa, rodeado de teatros, bares y restaurantes.",
+    description:
+      "Departamento con mucho encanto en pleno corazón de la Plaza Ñuñoa, el epicentro cultural y gastronómico de la comuna. Rodeado de teatros, bares, cafés y restaurantes para todos los gustos. Un barrio con identidad propia, ideal para quienes buscan ambiente y autenticidad.",
+    highlights: ["En plena Plaza Ñuñoa", "Vida nocturna y cultural", "Cafés y teatros", "Barrio con identidad"],
+    amenities: [A.wifi, A.cocina, A.tv, A.calef, A.lav, A.secador, A.ropa, A.cafetera],
+    rules: [...COMMON_RULES, "Mascotas bajo consulta"],
+    images: gallery(14),
+    coordinates: { lat: -33.456, lng: -70.597 },
+    reviews: reviewsFor(14, 3),
+    bookedRanges: booked(14),
+  },
+  {
+    slug: "nunoa-irarrazaval-comodo",
+    name: "Cómodo 2D en Irarrázaval",
+    commune: "Ñuñoa",
+    neighborhood: "Irarrázaval",
+    location: "Irarrázaval, Ñuñoa",
+    address: "Av. Irarrázaval 2100, Ñuñoa",
+    pricePerNight: 50000,
+    capacity: 4,
+    bedrooms: 2,
+    beds: 3,
+    bathrooms: 1,
+    rating: 4.84,
+    reviewsCount: 88,
+    shortDescription:
+      "Departamento de 2 dormitorios sobre el eje Irarrázaval, con metro y comercio a pasos.",
+    description:
+      "Cómodo departamento de dos dormitorios ubicado sobre el principal eje de Ñuñoa, Av. Irarrázaval. Con estaciones de metro, supermercados y comercio de todo tipo a pasos. Una base práctica y bien conectada para familias o grupos que quieren explorar Santiago.",
+    highlights: ["Eje Irarrázaval", "Junto al metro", "2 dormitorios", "Comercio a pasos"],
+    amenities: [A.wifi, A.cocina, A.tv, A.calef, A.lav, A.secador, A.ropa],
+    rules: [...COMMON_RULES, "Máximo 4 huéspedes"],
+    images: gallery(0),
+    coordinates: { lat: -33.454, lng: -70.608 },
+    reviews: reviewsFor(15, 2),
+    bookedRanges: booked(15),
+  },
+  {
+    slug: "nunoa-estadio-nacional-deportivo",
+    name: "Depto junto al Estadio Nacional",
+    commune: "Ñuñoa",
+    neighborhood: "Estadio Nacional",
+    location: "Estadio Nacional, Ñuñoa",
+    address: "Av. Grecia 2100, Ñuñoa",
+    pricePerNight: 43000,
+    capacity: 3,
+    bedrooms: 1,
+    beds: 2,
+    bathrooms: 1,
+    rating: 4.79,
+    reviewsCount: 64,
+    shortDescription:
+      "Departamento práctico junto al Estadio Nacional y el Parque Estadio Nacional.",
+    description:
+      "Departamento práctico y luminoso a pasos del Estadio Nacional y su gran parque, ideal para amantes del deporte y la vida al aire libre. Zona tranquila y residencial, con buena conexión hacia el centro y el oriente de la ciudad. Excelente opción por su relación precio-ubicación.",
+    highlights: ["Junto al Estadio Nacional", "Parque y deporte", "Zona tranquila", "Buen precio"],
+    amenities: [A.wifi, A.cocina, A.tv, A.calef, A.lav, A.secador, A.ropa],
+    rules: [...COMMON_RULES, "Mascotas bajo consulta"],
+    images: gallery(2),
+    coordinates: { lat: -33.464, lng: -70.599 },
+    reviews: reviewsFor(16, 3),
+    bookedRanges: booked(16),
+  },
+  {
+    slug: "nunoa-suarez-mujica-tranquilo",
+    name: "Tranquilo estudio en Suárez Mujica",
+    commune: "Ñuñoa",
+    neighborhood: "Suárez Mujica",
+    location: "Suárez Mujica, Ñuñoa",
+    address: "Suárez Mujica 180, Ñuñoa",
+    pricePerNight: 39000,
+    capacity: 2,
+    bedrooms: 1,
+    beds: 1,
+    bathrooms: 1,
+    rating: 4.93,
+    reviewsCount: 109,
+    shortDescription:
+      "Estudio tranquilo y acogedor a pasos de la Plaza Ñuñoa, ideal para parejas.",
+    description:
+      "Un estudio tranquilo y bien aprovechado en una calle apacible a pasos de la Plaza Ñuñoa. Perfecto para parejas o viajeros que buscan descanso sin alejarse del ambiente del barrio. Cómodo, limpio y con todo lo necesario para una estadía relajada en Santiago.",
+    highlights: ["Calle tranquila", "A pasos de Plaza Ñuñoa", "Ideal parejas", "Excelente precio"],
+    amenities: [A.wifi, A.cocina, A.tv, A.calef, A.cafetera, A.secador, A.aseo],
+    rules: [...COMMON_RULES, "Ideal para 2 huéspedes"],
+    images: gallery(4),
+    coordinates: { lat: -33.452, lng: -70.595 },
+    reviews: reviewsFor(17, 2),
+    bookedRanges: booked(17),
+  },
+  {
+    slug: "nunoa-villa-frei-areas-verdes",
+    name: "Departamento entre áreas verdes en Villa Frei",
+    commune: "Ñuñoa",
+    neighborhood: "Villa Frei",
+    location: "Villa Frei, Ñuñoa",
+    address: "Av. Ramón Cruz 250, Ñuñoa",
+    pricePerNight: 48000,
+    capacity: 4,
+    bedrooms: 2,
+    beds: 3,
+    bathrooms: 2,
+    rating: 4.82,
+    reviewsCount: 57,
+    shortDescription:
+      "2 dormitorios rodeado de las áreas verdes del icónico conjunto Villa Frei.",
+    description:
+      "Departamento de dos dormitorios inmerso en las extensas áreas verdes del icónico conjunto Villa Frei, un oasis residencial en plena ciudad. Tranquilo, familiar y muy bien conectado por Av. Grecia e Irarrázaval. Ideal para quienes valoran la naturaleza y la calma sin renunciar a la ubicación.",
+    highlights: ["Rodeado de áreas verdes", "Conjunto icónico", "Familiar y tranquilo", "2 baños"],
+    amenities: [A.wifi, A.cocina, A.tv, A.calef, A.lav, A.est, A.secador, A.ropa],
+    rules: [...COMMON_RULES, "Máximo 4 huéspedes"],
+    images: gallery(6),
+    coordinates: { lat: -33.463, lng: -70.605 },
+    reviews: reviewsFor(18, 2),
+    bookedRanges: booked(18),
+  },
+  {
+    slug: "nunoa-chile-espana-clasico",
+    name: "Clásico depto en Barrio Chile-España",
+    commune: "Ñuñoa",
+    neighborhood: "Chile-España",
+    location: "Chile-España, Ñuñoa",
+    address: "Chile-España 120, Ñuñoa",
+    pricePerNight: 52000,
+    capacity: 4,
+    bedrooms: 2,
+    beds: 3,
+    bathrooms: 1,
+    rating: 4.88,
+    reviewsCount: 73,
+    shortDescription:
+      "Departamento clásico en el tradicional Barrio Chile-España, arbolado y residencial.",
+    description:
+      "Departamento clásico de dos dormitorios en el tradicional y arbolado Barrio Chile-España, uno de los sectores con más historia y carácter de Ñuñoa. Calles tranquilas, casas patrimoniales y excelente conexión hacia Providencia y el centro. Una estadía con encanto en un barrio auténtico.",
+    highlights: ["Barrio tradicional", "Calles arboladas", "Cerca de Providencia", "2 dormitorios"],
+    amenities: [A.wifi, A.cocina, A.tv, A.calef, A.lav, A.secador, A.ropa, A.cafetera],
+    rules: [...COMMON_RULES, "Mascotas bajo consulta"],
+    images: gallery(8),
+    coordinates: { lat: -33.449, lng: -70.609 },
+    reviews: reviewsFor(19, 3),
+    bookedRanges: booked(19),
+  },
+];
+
+export function getDepartment(slug: string): Department | undefined {
+  return departments.find((d) => d.slug === slug);
+}
